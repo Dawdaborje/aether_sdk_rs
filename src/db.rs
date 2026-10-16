@@ -250,6 +250,19 @@ impl Filter {
         Self::default()
     }
 
+    /// Build a filter from a kernel filter JSON object (as sent by the faceted search UI).
+    pub fn from_json(value: Value) -> Self {
+        match value {
+            Value::Object(map) => Self(map),
+            _ => Self::default(),
+        }
+    }
+
+    /// Whether this filter matches every record (no clauses).
+    pub fn matches_all(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn eq(field: &str, value: impl Serialize) -> Self {
         Self::op(field, "eq", value)
     }
@@ -394,6 +407,43 @@ pub fn count(model: &str, filter: Filter) -> Result<u64> {
         .ok_or_else(|| Error::Kernel("the kernel did not return a count".into()))
 }
 
+/// Free-text list helper: AND `filter` with an OR of `{ field: { like: q } }` over `fields`,
+/// then return `{ "rows": [...], "total": N }`. Needs `db::query`.
+pub fn search(
+    model: &str,
+    q: Option<&str>,
+    fields: &[&str],
+    filter: Filter,
+    order: Option<&str>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Value> {
+    let mut payload = json!({
+        "model": model,
+        "filter": filter.0,
+        "fields": fields,
+    });
+    if let Some(object) = payload.as_object_mut() {
+        if let Some(q) = q.map(str::trim).filter(|v| !v.is_empty()) {
+            object.insert("q".into(), Value::String(q.to_string()));
+        }
+        if let Some(order) = order.map(str::trim).filter(|v| !v.is_empty()) {
+            object.insert("order".into(), Value::String(order.to_string()));
+        }
+        if let Some(limit) = limit {
+            object.insert("limit".into(), json!(limit));
+        }
+        if let Some(offset) = offset {
+            object.insert("offset".into(), json!(offset));
+        }
+    }
+    let reply = call("db::search", &payload)?;
+    reply
+        .get("data")
+        .cloned()
+        .ok_or_else(|| Error::Kernel("the kernel did not return search results".into()))
+}
+
 /// Grouped figures over the records of `model` that match `filter`: one row per value of the
 /// `group_by` fields (one row in all when there are none), holding those values and each
 /// figure under the name given. Needs `db::query`.
@@ -414,6 +464,17 @@ pub fn aggregate(model: &str, filter: Filter, group_by: &[&str], figures: &[(&st
         "db::aggregate",
         &json!({ "model": model, "filter": filter.0, "group_by": group_by, "aggs": aggs }),
     )?)
+}
+
+/// Create the record, or update the one whose fields equal `key`, in one call. The key fields are
+/// written on create and never changed on update; `data` holds the rest. Rules, checks and audit
+/// apply as for `create` / `update`. Give the key a unique index so two callers cannot both create.
+/// Returns the record and whether it was created.
+pub fn upsert<T: DeserializeOwned>(model: &str, key: &Value, data: &Value) -> Result<(T, bool)> {
+    let reply = call("db::upsert", &json!({ "model": model, "key": key, "data": data }))?;
+    let created = reply.get("created").and_then(Value::as_bool).unwrap_or(false);
+    let record = one::<T>(reply)?.ok_or_else(|| Error::msg("the record is gone"))?;
+    Ok((record, created))
 }
 
 /// Add `by` (negative subtracts) to the number field `field` of the record `id`, in the

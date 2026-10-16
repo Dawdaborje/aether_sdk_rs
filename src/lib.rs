@@ -58,6 +58,7 @@ pub mod dates;
 pub mod db;
 pub mod decimal;
 mod error;
+pub mod ai;
 pub mod events;
 pub mod files;
 #[doc(hidden)]
@@ -68,7 +69,9 @@ pub mod notify;
 pub mod parallel;
 pub mod plugins;
 pub mod records;
+pub mod report;
 pub mod scheduler;
+pub mod ocr;
 pub mod storage;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod testing;
@@ -97,7 +100,7 @@ impl<'de> serde::Deserialize<'de> for Empty {
 pub mod prelude {
     pub use crate::db::Model;
     pub use crate::notify::{Audience, Level, Notification};
-    pub use crate::{bridge, cache, communication, context, dates, db, decimal, events, files, handler, http, log, notify, parallel, plugins, records, scheduler, storage};
+    pub use crate::{ai, bridge, cache, communication, context, dates, db, decimal, events, files, handler, http, log, notify, ocr, parallel, plugins, records, report, scheduler, storage};
     pub use crate::{json, Empty, Error, Result, Value};
     pub use serde::{Deserialize, Serialize};
 }

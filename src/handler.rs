@@ -29,9 +29,11 @@ pub fn run<I: DeserializeOwned, O: Serialize>(f: impl FnOnce(I) -> Result<O>) ->
         },
         Err(error) => {
             // An error the plugin wrote on purpose (`Error::msg`) is for the caller; the
-            // marker tells the kernel so. Anything else is internal and stays in the log.
+            // marker tells the kernel so. Bad JSON input is also for the caller (list pages
+            // often post `{}`). Anything else is internal and stays in the log.
             let text = match &error {
                 Error::Message(message) => format!("{}{message}", crate::USER_ERROR_PREFIX),
+                Error::Json(error) => format!("{}invalid input: {error}", crate::USER_ERROR_PREFIX),
                 other => other.to_string(),
             };
             if let Ok(memory) = extism_pdk::Memory::from_bytes(text) {

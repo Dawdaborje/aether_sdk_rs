@@ -13,7 +13,7 @@ const CONFLICT_ATTEMPTS: usize = 5;
 
 /// The commands that change data: the ones a conflict can be retried for.
 fn is_write(command: &str) -> bool {
-    matches!(command, "db::create" | "db::update" | "db::delete" | "db::increment" | "db::relate" | "db::unrelate" | "db::mutate" | "db::transaction")
+    matches!(command, "db::create" | "db::update" | "db::delete" | "db::increment" | "db::upsert" | "db::relate" | "db::unrelate" | "db::mutate" | "db::transaction")
 }
 
 /// SurrealDB refuses a commit when another transaction changed the same record first, and says the

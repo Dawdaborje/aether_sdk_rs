@@ -58,8 +58,12 @@ impl Context {
     }
 
     /// Whether the caller holds `role` (written `<plugin>.<name>`). An administrator of the
-    /// organization (`org_admin`) holds every role.
+    /// organization (`org_admin`) holds every role. The kernel itself (`ActorKind::System`) holds
+    /// every role too — install seeds, Desk demo commands and scheduled jobs run as system.
     pub fn has_role(&self, role: &str) -> bool {
+        if self.actor.kind == ActorKind::System {
+            return true;
+        }
         self.roles.iter().any(|held| held == role || held == "org_admin")
     }
 
@@ -120,5 +124,11 @@ mod tests {
         context.roles = vec!["org_admin".into()];
         assert!(context.has_role("anything.at_all"));
         assert!(context.require_role("hr.hr_manager").is_ok());
+        context.actor = Actor {
+            kind: ActorKind::System,
+            id: Some("system:desk-demo".into()),
+        };
+        context.roles.clear();
+        assert!(context.has_role("hr_leave.leave_admin"));
     }
 }

@@ -39,6 +39,13 @@ pub fn call<T: DeserializeOwned>(plugin: &str, function: &str, input: &impl Seri
     Ok(serde_json::from_value(reply["data"].clone())?)
 }
 
+/// Whether `plugin` (listed in `dependencies` or `optional_dependencies`) is installed and enabled
+/// for this organization. Ask before calling a plugin the addon only optionally uses.
+pub fn available(plugin: &str) -> Result<bool> {
+    let reply = kernel("plugins::available", &json!({ "plugin": plugin }))?;
+    Ok(reply["data"].as_bool().unwrap_or(false))
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
