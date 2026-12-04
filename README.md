@@ -57,6 +57,7 @@ generator (`aether --gen plugin --plugin-language rust`) writes the `Makefile`.
 | `notify` | stored notifications, pushed live to whoever is connected | `notify::send` (`notify::public` to reach everyone) |
 | `events` | transient live events for connected members | `events::emit` |
 | `context` | who is calling, and for which organization | none |
+| `i18n` | the text of a key from your `i18n/<locale>.json`, in the request's language: `i18n::t("task.need_title")?` | none |
 | `log` | the server's log | none |
 | `handler!` | exports your functions to the kernel | none |
 
@@ -94,7 +95,9 @@ input: it accepts `null`, nothing or `{}`) and returns `Result<Output>` for any 
 type. The function's name is the name callers use: `POST /api/plugins/<plugin>/<function>`.
 
 - `Err(Error::msg("channel is archived"))` is shown to the caller (HTTP 422).
-- Any other error (a refused model, a database failure) is internal: the caller gets a generic
+- A value the model refuses (`task.due: must be a date like 2026-10-03`) and a refusal by a role's rule reach the
+  caller the same way, as `Error::Message`, in the kernel's words (HTTP 422).
+- Any other error (a field the model does not have, a database failure) is internal: the caller gets a generic
   502 and the detail goes to the server log.
 
 ### Errors

@@ -42,6 +42,15 @@ impl Decimal {
             .ok_or_else(|| Error::msg("the number is too large"))
     }
 
+    /// The number `units` × 10^-`scale` (`from_units(1234, 2)` is 12.34): from another decimal type without
+    /// writing it out as text and reading it back.
+    pub fn from_units(units: i64, scale: u32) -> Result<Self> {
+        if scale > MAX_SCALE {
+            return Err(Error::msg(format!("at most {MAX_SCALE} digits after the point")));
+        }
+        Ok(Self { units, scale })
+    }
+
     /// Read `12.34`, `-0.5` or `7`. The result has as many digits after the point as were written;
     /// use [`Decimal::with_scale`] to line it up with a field.
     pub fn parse(text: &str) -> Result<Self> {
@@ -255,6 +264,13 @@ impl<'de> Deserialize<'de> for Decimal {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn from_units_is_the_same_number_as_its_text() {
+        assert_eq!(Decimal::from_units(-1234, 2).unwrap(), Decimal::parse("-12.34").unwrap());
+        assert!(Decimal::from_units(1, MAX_SCALE + 1).is_err());
+    }
+
     use super::*;
 
     fn d(text: &str) -> Decimal {

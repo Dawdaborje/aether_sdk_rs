@@ -38,6 +38,9 @@
 //! | [`files`] | the plugin's own folder on disk, and the files that arrive in it (`[[watch]]`) | `fs::read`, `fs::list`, `fs::write`, `fs::delete` |
 //! | [`bridge`] | calls to integrations the administrator set up (Paystack, OpenStreetMap), without ever seeing a key | `bridge::call` (+ `bridges` in `plugin.toml`) |
 //! | [`events`] | live events for members, and announcements other plugins react to | `events::emit`, `events::subscribe` |
+//! | [`media`] | put stored files under the plugin's own permissions | `media::protect`, `media::release` (+ `[media_guard]` in `plugin.toml`) |
+//! | [`realtime`] | live topics over the WebSocket: publish, presence, drop a member | `realtime::publish`, `realtime::drop`, `realtime::presence` |
+//! | [`sfu`] | video meetings: who is in a room, mute, remove, end, lock | `sfu::room`, `sfu::mute`, `sfu::remove`, `sfu::end`, `sfu::lock` |
 //! | [`plugins`] | calls to other plugins' functions, those in `dependencies` | `plugins::call` |
 //! | [`notify`] | stored notifications, pushed live | `notify::send` (`notify::public` for everyone) |
 //! | [`events`] | transient live events | `events::emit` |
@@ -64,13 +67,22 @@ pub mod files;
 #[doc(hidden)]
 pub mod handler;
 pub mod http;
+pub mod i18n;
+pub mod media;
 pub mod log;
 pub mod notify;
 pub mod parallel;
+pub mod export;
+pub mod mail;
+pub mod history;
+pub mod import;
 pub mod plugins;
+pub mod realtime;
+pub mod sfu;
 pub mod records;
 pub mod report;
 pub mod scheduler;
+pub mod settings;
 pub mod ocr;
 pub mod storage;
 #[cfg(not(target_arch = "wasm32"))]
@@ -100,7 +112,7 @@ impl<'de> serde::Deserialize<'de> for Empty {
 pub mod prelude {
     pub use crate::db::Model;
     pub use crate::notify::{Audience, Level, Notification};
-    pub use crate::{ai, bridge, cache, communication, context, dates, db, decimal, events, files, handler, http, log, notify, ocr, parallel, plugins, records, report, scheduler, storage};
+    pub use crate::{ai, bridge, cache, communication, context, dates, db, decimal, events, export, files, handler, history, http, i18n, import, log, mail, media, notify, ocr, parallel, plugins, realtime, records, report, scheduler, settings, sfu, storage};
     pub use crate::{json, Empty, Error, Result, Value};
     pub use serde::{Deserialize, Serialize};
 }

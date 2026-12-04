@@ -97,6 +97,14 @@ impl Job {
         self
     }
 
+    /// Run the job as this account (`users:…`), under their roles and record rules, instead of as the kernel.
+    /// Needs the capability `scheduler::run_as`; give it only a plugin that takes the person from a record they own.
+    #[must_use]
+    pub fn run_as(mut self, user: &str) -> Self {
+        self.request.insert("run_as".into(), json!(user));
+        self
+    }
+
     /// Put it on the queue.
     pub fn send(self) -> Result<Enqueued> {
         let reply = call("scheduler::enqueue", &Value::Object(self.request))?;

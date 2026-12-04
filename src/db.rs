@@ -76,10 +76,24 @@ pub fn get<T: DeserializeOwned>(model: &str, id: &str) -> Result<Option<T>> {
     one(call("db::get", &json!({ "model": model, "id": id }))?)
 }
 
+/// Like [`get`], without these fields: a record's small fields when one of its fields is large (a document,
+/// a salary structure's definition) and not needed, so the large one is never read into the plugin. A kernel
+/// older than `omit` sends them anyway.
+pub fn get_omitting<T: DeserializeOwned>(model: &str, id: &str, omit: &[&str]) -> Result<Option<T>> {
+    one(call("db::get", &json!({ "model": model, "id": id, "omit": omit }))?)
+}
+
 /// Like [`get`], with the rows of these child fields put into the record (`"lines"`): they come
 /// back as a list under the field's name, in order.
 pub fn get_expanded<T: DeserializeOwned>(model: &str, id: &str, expand: &[&str]) -> Result<Option<T>> {
     one(call("db::get", &json!({ "model": model, "id": id, "expand": expand }))?)
+}
+
+/// The record as it was at `as_of`: a time like `"2026-03-01T12:00:00Z"`, or `{ "seq": 3 }` for a
+/// version. `None` when it did not exist then, or the caller may not read it as the rules stand today.
+/// The model needs `history`. See `history` for the list of versions.
+pub fn get_as_of<T: DeserializeOwned>(model: &str, id: &str, as_of: &serde_json::Value) -> Result<Option<T>> {
+    one(call("db::get", &json!({ "model": model, "id": id, "as_of": as_of }))?)
 }
 
 /// A move a record can make: a transition of the model's workflow.
@@ -106,6 +120,8 @@ pub fn find<T: DeserializeOwned>(model: &str) -> Find<T> {
         offset: None,
         order: None,
         expand: Vec::new(),
+        omit: Vec::new(),
+        as_of: None,
         record: PhantomData,
     }
 }
@@ -138,6 +154,8 @@ pub struct Find<T> {
     offset: Option<u32>,
     order: Option<String>,
     expand: Vec<String>,
+    omit: Vec<String>,
+    as_of: Option<String>,
     record: PhantomData<fn() -> T>,
 }
 
@@ -166,6 +184,12 @@ impl<T: DeserializeOwned> Find<T> {
         self
     }
 
+    /// Leave these fields out of every record (see [`get_omitting`]).
+    pub fn omit(mut self, fields: &[&str]) -> Self {
+        self.omit.extend(fields.iter().map(|f| f.to_string()));
+        self
+    }
+
     /// At most this many records. The kernel caps any search at 1000 whatever is asked.
     pub fn limit(mut self, limit: u32) -> Self {
         self.limit = Some(limit);
@@ -175,6 +199,14 @@ impl<T: DeserializeOwned> Find<T> {
     /// Skip this many records first.
     pub fn offset(mut self, offset: u32) -> Self {
         self.offset = Some(offset);
+        self
+    }
+
+    /// Search the records as they were at this time (like `"2026-03-01T12:00:00Z"`), among those the
+    /// caller may read today. The model needs `history`. Only [`Find::filter`], [`Find::matching`] and
+    /// [`Find::limit`] go with it; counting and grouping the past are not available.
+    pub fn as_of(mut self, time: &str) -> Self {
+        self.as_of = Some(time.to_string());
         self
     }
 
@@ -192,6 +224,12 @@ impl<T: DeserializeOwned> Find<T> {
         if !self.expand.is_empty() {
             request["expand"] = json!(self.expand);
         }
+        if !self.omit.is_empty() {
+            request["omit"] = json!(self.omit);
+        }
+        if let Some(time) = &self.as_of {
+            request["as_of"] = json!(time);
+        }
         request
     }
 
@@ -202,11 +240,17 @@ impl<T: DeserializeOwned> Find<T> {
 
     /// How many records match, counted by the database without reading them.
     pub fn count(self) -> Result<u64> {
+        if self.as_of.is_some() {
+            return Err(Error::Kernel("the past cannot be counted; use find(..).as_of(..).all()".into()));
+        }
         count(&self.model, Filter::raw(self.filter))
     }
 
     /// Grouped figures over the matching records.
     pub fn aggregate(self, group_by: &[&str], figures: &[(&str, Figure)]) -> Result<Vec<Value>> {
+        if self.as_of.is_some() {
+            return Err(Error::Kernel("the past cannot be grouped; use find(..).as_of(..).all()".into()));
+        }
         aggregate(&self.model, Filter::raw(self.filter), group_by, figures)
     }
 
@@ -248,6 +292,12 @@ impl Filter {
     /// Matches every record.
     pub fn all() -> Self {
         Self::default()
+    }
+
+    /// The filter as the kernel takes it (the inverse of [`Filter::from_json`]): for a kernel command that runs a
+    /// search of its own, such as `payroll::sum_lines`.
+    pub fn to_json(&self) -> Value {
+        Value::Object(self.0.clone())
     }
 
     /// Build a filter from a kernel filter JSON object (as sent by the faceted search UI).
@@ -640,7 +690,7 @@ impl Transaction {
     }
 
     /// Apply the writes together. Returns each write's record, in the order added (`null`
-    /// for a record that did not exist). 1 to 50 writes; if any fails, none is applied and
+    /// for a record that did not exist). 1 to 500 writes; if any fails, none is applied and
     /// this returns the error.
     pub fn run(self) -> Result<Vec<Value>> {
         if self.ops.iter().any(|op| op["data"].is_null() && op["op"] != "delete" && op["op"] != "increment") {
@@ -648,6 +698,23 @@ impl Transaction {
         }
         let reply = call("db::transaction", &json!({ "ops": self.ops }))?;
         rows(reply)
+    }
+
+    /// The writes as the kernel takes them (`{ "op", "model", "data", … }`), in order: for a kernel command that
+    /// runs a transaction of its own with them, such as `payroll::write`.
+    pub fn into_ops(self) -> Vec<Value> {
+        self.ops
+    }
+
+    /// Apply the writes together, like [`Transaction::run`], without the records coming back: for a batch
+    /// writing many rows, where reading them all back would cost the call much of its fuel. An older kernel
+    /// sends them anyway; they are dropped.
+    pub fn run_quiet(self) -> Result<()> {
+        if self.ops.iter().any(|op| op["data"].is_null() && op["op"] != "delete" && op["op"] != "increment") {
+            return Err(Error::InvalidRequest("a record must serialize to a JSON object".into()));
+        }
+        call("db::transaction", &json!({ "ops": self.ops, "quiet": true }))?;
+        Ok(())
     }
 }
 
@@ -774,6 +841,19 @@ mod tests {
             kernel.calls(),
             [("db::create".to_string(), json!({ "model": "message", "data": { "body": "hi" } }))]
         );
+    }
+
+    #[test]
+    fn omit_asks_the_kernel_to_leave_fields_out() {
+        let kernel = MockKernel::new()
+            .reply("db::get", |_| json!({ "ok": true, "data": { "id": "s:1", "hash": "h" } }))
+            .reply("db::find", |_| json!({ "ok": true, "data": [] }));
+        let _installed = kernel.install();
+        let got: Option<Value> = get_omitting("pay_structure", "s:1", &["definition"]).unwrap();
+        assert_eq!(got.unwrap()["hash"], "h");
+        let _: Vec<Value> = find("pay_structure").omit(&["definition"]).limit(3).all().unwrap();
+        assert_eq!(kernel.calls()[0].1, json!({ "model": "pay_structure", "id": "s:1", "omit": ["definition"] }));
+        assert_eq!(kernel.calls()[1].1, json!({ "model": "pay_structure", "filter": {}, "limit": 3, "omit": ["definition"] }));
     }
 
     #[test]

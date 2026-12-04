@@ -16,6 +16,9 @@
 //! |---|---|
 //! | `paystack` | `initialize_transaction { email, amount, currency?, reference?, callback_url?, metadata? }`, `verify_transaction { reference }` |
 //! | `open_street_map` | `geocode { query, limit?, country_codes? }`, `reverse { lat, lon }` |
+//! | `jitsi` | `join_link { room, name?, email?, moderator?, ttl_secs? }` returns `{ url, room, signed }` |
+//! | `collabora` | `editor_url { media, name, user, can_write?, plugin, save, ref }` returns `{ url, expires }` |
+//! | `jmap` | a person's own mailbox: `mailboxes`, `list`, `get`, `mark`, `trash`, `send` (they connect their own login first) |
 //!
 //! (Email and SMS are not here: use [`communication`](crate::communication).)
 //!

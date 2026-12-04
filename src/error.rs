@@ -63,6 +63,8 @@ impl Error {
             "db" => Self::Database(message),
             // A role's rule refused it: say so to the person who asked, in the kernel's words.
             "denied" => Self::Message(message),
+            // A value the model refused (`task.due: must be a date ...`): the wording is the person's.
+            "refused" => Self::Message(message),
             _ => Self::Kernel(message),
         }
     }
@@ -104,6 +106,14 @@ mod tests {
         for (kind, expected) in cases {
             let error = check_reply(json!({ "error": "why", "kind": kind })).unwrap_err();
             assert!(format!("{error:?}").starts_with(expected), "{kind}: {error:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_value_and_a_denial_are_for_the_caller() {
+        for kind in ["refused", "denied"] {
+            let error = check_reply(json!({ "error": "task.due: must be a date", "kind": kind })).unwrap_err();
+            assert!(matches!(error, Error::Message(m) if m == "task.due: must be a date"), "{kind}");
         }
     }
 

@@ -35,8 +35,21 @@ pub fn call<T: DeserializeOwned>(plugin: &str, function: &str, input: &impl Seri
     let reply = kernel(
         "plugins::call",
         &json!({ "plugin": plugin, "function": function, "input": serde_json::to_value(input)? }),
-    )?;
+    )
+    .map_err(user_message)?;
     Ok(serde_json::from_value(reply["data"].clone())?)
+}
+
+/// A refusal the other plugin wrote for its caller (`Error::msg`) reaches us as a kernel error carrying that
+/// text; hand it back as the plain message it was, so it reaches the person as the sentence it was written as.
+fn user_message(error: crate::Error) -> crate::Error {
+    match error {
+        crate::Error::InvalidRequest(text) | crate::Error::Kernel(text) => {
+            let message = text.find(crate::USER_ERROR_PREFIX).map(|at| text[at + crate::USER_ERROR_PREFIX.len()..].trim().to_string()).unwrap_or(text);
+            crate::Error::Message(message)
+        }
+        other => other,
+    }
 }
 
 /// Whether `plugin` (listed in `dependencies` or `optional_dependencies`) is installed and enabled
@@ -67,9 +80,19 @@ mod tests {
     }
 
     #[test]
+    fn a_message_for_the_caller_comes_through_plain() {
+        let kernel = MockKernel::new().fail("plugins::call", "invalid_payload", "there is no such ticket");
+        let _installed = kernel.install();
+        match call::<Value>("tickets", "get", &json!({})) {
+            Err(Error::Message(m)) => assert_eq!(m, "there is no such ticket"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
     fn an_undeclared_dependency_is_refused() {
         let kernel = MockKernel::new().fail("plugins::call", "error", "`other` is not one of this plugin's dependencies");
         let _installed = kernel.install();
-        assert!(matches!(call::<Value>("other", "f", &json!({})), Err(Error::Kernel(_))));
+        assert!(matches!(call::<Value>("other", "f", &json!({})), Err(Error::Message(_))));
     }
 }

@@ -207,27 +207,50 @@ impl FanOut {
             return Err(Error::msg(format!("{} chunks is more than a plugin may queue ({MAX_CHUNKS}): use a larger chunk size", ends.len())));
         }
         let count = ends.len() as u32;
-        let mut jobs = Vec::with_capacity(ends.len());
-        let mut newly_queued = 0;
+        // Every chunk's job, as `scheduler::enqueue` takes it.
+        let mut requests = Vec::with_capacity(ends.len());
         let mut start = 0;
         for (index, end) in ends.into_iter().enumerate() {
             let chunk = Chunk { group: group.clone(), index: index as u32, count, items: items[start..end].iter().collect::<Vec<&T>>(), shared: self.shared.clone() };
             start = end;
-            let mut job = scheduler::enqueue(&self.function).payload(&chunk).unique_key(&format!("{group}:{index}"));
+            let mut request = json!({ "function": self.function, "payload": chunk, "unique_key": format!("{group}:{index}") });
             if let Some(queue) = &self.queue {
-                job = job.queue(queue);
+                request["queue"] = json!(queue);
             }
             if let Some(attempts) = self.max_attempts {
-                job = job.max_attempts(attempts);
+                request["max_attempts"] = json!(attempts);
             }
             if let Some(seconds) = self.delay_secs {
-                job = job.delay_secs(seconds);
+                request["delay_secs"] = json!(seconds);
             }
-            let queued = job.send().map_err(|e| Error::msg(format!("chunk {index} of {count} could not be queued ({newly_queued} were): {e}")))?;
-            if queued.created {
-                newly_queued += 1;
+            requests.push(request);
+        }
+        // One kernel call for all of them; a kernel without `scheduler::enqueue_many` gets one call per chunk.
+        let mut jobs = Vec::with_capacity(requests.len());
+        let mut newly_queued = 0;
+        match crate::transport::call("scheduler::enqueue_many", &json!({ "jobs": requests })) {
+            Ok(reply) => {
+                for (index, job) in reply["data"]["jobs"].as_array().into_iter().flatten().enumerate() {
+                    if job["created"].as_bool().unwrap_or(true) {
+                        newly_queued += 1;
+                    }
+                    jobs.push(JobRef { index: index as u32, id: job["id"].as_str().unwrap_or_default().to_string() });
+                }
+                if jobs.len() != requests.len() {
+                    return Err(Error::msg(format!("the kernel queued {} of {} chunks", jobs.len(), requests.len())));
+                }
             }
-            jobs.push(JobRef { index: index as u32, id: queued.id });
+            Err(Error::UnknownCommand(_)) => {
+                for (index, request) in requests.into_iter().enumerate() {
+                    let queued = crate::transport::call("scheduler::enqueue", &request)
+                        .map_err(|e| Error::msg(format!("chunk {index} of {count} could not be queued ({newly_queued} were): {e}")))?;
+                    if queued["data"]["created"].as_bool().unwrap_or(true) {
+                        newly_queued += 1;
+                    }
+                    jobs.push(JobRef { index: index as u32, id: queued["data"]["id"].as_str().unwrap_or_default().to_string() });
+                }
+            }
+            Err(e) => return Err(Error::msg(format!("the {count} chunks could not be queued: {e}"))),
         }
         Ok(Launched { group, jobs, newly_queued })
     }
@@ -456,6 +479,27 @@ mod tests {
     }
 
     #[test]
+    fn a_fan_out_queues_every_chunk_in_one_kernel_call() -> Test {
+        let kernel = MockKernel::new().reply("scheduler::enqueue_many", |payload| {
+            let jobs: Vec<Value> = payload["jobs"].as_array().unwrap().iter().enumerate().map(|(i, _)| json!({ "id": format!("job{i}"), "created": i != 1 })).collect();
+            json!({ "ok": true, "data": { "jobs": jobs } })
+        });
+        let _installed = kernel.install();
+        let employees: Vec<String> = (0..5).map(|i| format!("e{i}")).collect();
+        let launched = fan_out("calculate_batch").group("g").queue("payroll").chunk_size(2).send(&employees)?;
+        assert_eq!(launched.jobs.iter().map(|j| j.id.as_str()).collect::<Vec<_>>(), ["job0", "job1", "job2"]);
+        assert_eq!(launched.newly_queued, 2);
+        let calls = kernel.calls();
+        assert_eq!(calls.len(), 1);
+        let jobs = calls[0].1["jobs"].as_array().unwrap();
+        assert_eq!(jobs.len(), 3);
+        assert_eq!(jobs[2]["unique_key"], "g:2");
+        assert_eq!(jobs[0]["queue"], "payroll");
+        assert_eq!(jobs[2]["payload"]["items"], json!(["e4"]));
+        Ok(())
+    }
+
+    #[test]
     fn a_fan_out_queues_one_unique_job_per_chunk() -> Test {
         let kernel = mock_enqueue(Arc::new(AtomicUsize::new(0)));
         let _installed = kernel.install();
@@ -463,7 +507,8 @@ mod tests {
         let launched = fan_out("calculate_batch").group("payroll-2026-10").queue("payroll").max_attempts(4).shared(&json!({ "run": "r1" })).chunk_size(2).send(&employees)?;
         assert_eq!(launched.jobs.len(), 3);
         assert_eq!(launched.newly_queued, 3);
-        let calls = kernel.calls();
+        // The first call asks for `scheduler::enqueue_many`, which this kernel lacks; one call per chunk follows.
+        let calls: Vec<_> = kernel.calls().into_iter().filter(|(c, _)| c == "scheduler::enqueue").collect();
         assert_eq!(calls.len(), 3);
         assert_eq!(calls[0].1["function"], "calculate_batch");
         assert_eq!(calls[0].1["queue"], "payroll");
@@ -483,7 +528,7 @@ mod tests {
         let kernel = mock_enqueue(Arc::new(AtomicUsize::new(0)));
         let _installed = kernel.install();
         fan_out("f").group("g").chunk_size(1).delay_secs(30).send(&["a", "b"])?;
-        assert!(kernel.calls().iter().all(|(_, payload)| payload["delay_secs"] == 30));
+        assert!(kernel.calls().iter().filter(|(c, _)| c == "scheduler::enqueue").all(|(_, payload)| payload["delay_secs"] == 30));
         Ok(())
     }
 

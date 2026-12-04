@@ -27,7 +27,8 @@ use serde_json::Value;
 use crate::error::{Error, Result};
 use crate::transport::call;
 
-/// Parse a stored file. `payload` is `{ media_key, name?, language?, pages?, ocr? }`.
+/// Parse a stored file. `payload` is `{ media_key, name?, language?, pages?, ocr? }`, with `storage_key` (a file in
+/// this plugin's own storage, such as a receipt) in place of `media_key`.
 ///
 /// The answer is `{ text, pages: [{ page, width, height, text, blocks: [{ kind, text, bbox? }], confidence? }],
 /// total_pages, language, engine, ocr_used, truncated, warnings }`. Boxes are `[x1, y1, x2, y2]` in points
