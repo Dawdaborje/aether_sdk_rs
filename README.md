@@ -1,5 +1,7 @@
 # Aether SDK for Rust
 
+Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
 Write an Aether plugin as plain Rust. The kernel's functions are ordinary functions, so you
 never deal with Extism, memory offsets or JSON envelopes.
 

@@ -2,7 +2,7 @@
 name = "aether-sdk"
 version = "0.1.0"
 edition = "2021"
-license = "BUSL-1.1"
+license = "Apache-2.0"
 description = "Write Aether plugins as plain Rust: the kernel's functions as a library, with no Extism in sight."
 rust-version = "1.75"
 
