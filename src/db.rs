@@ -652,6 +652,12 @@ pub fn transaction() -> Transaction {
     Transaction { ops: Vec::new() }
 }
 
+/// Whether `error` is a [`Transaction::update_if`] refusing because its record changed since it was read: the
+/// caller should read again and retry.
+pub fn is_changed_since_read(error: &Error) -> bool {
+    error.to_string().contains("changed since it was read")
+}
+
 /// An atomic batch of writes under construction. Nothing happens until [`Transaction::run`].
 #[derive(Debug, Clone, Default)]
 pub struct Transaction {
@@ -672,6 +678,19 @@ impl Transaction {
     pub fn update(mut self, model: &str, id: &str, changes: &impl Serialize) -> Self {
         let data = record_fields(changes).map(Value::Object).unwrap_or(Value::Null);
         self.ops.push(json!({ "op": "update", "model": model, "id": id, "data": data }));
+        self
+    }
+
+    /// Change fields of the record `id`, but only while it still holds the values in `expect` (a JSON
+    /// object of field names to values; `null` for an empty field). The check runs inside the transaction,
+    /// so if another caller changed the record after it was read, nothing is applied and [`Transaction::run`]
+    /// returns an error saying the record changed since it was read ([`is_changed_since_read`]): read it
+    /// again and retry. Use it whenever a value is read, worked on and written back.
+    #[must_use]
+    pub fn update_if(mut self, model: &str, id: &str, changes: &impl Serialize, expect: &impl Serialize) -> Self {
+        let data = record_fields(changes).map(Value::Object).unwrap_or(Value::Null);
+        let expect = record_fields(expect).map(Value::Object).unwrap_or(Value::Null);
+        self.ops.push(json!({ "op": "update", "model": model, "id": id, "data": data, "expect": expect }));
         self
     }
 

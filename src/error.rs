@@ -48,6 +48,9 @@ impl Error {
     pub fn or(self, fallback: impl Into<String>) -> Self {
         match self {
             Self::Message(message) => Self::Message(message),
+            // A guarded write refused because its record changed since it was read: kept, so the caller
+            // can see it ([`crate::db::is_changed_since_read`]) and retry.
+            other if crate::db::is_changed_since_read(&other) => other,
             _ => Self::Message(fallback.into()),
         }
     }
@@ -89,6 +92,21 @@ pub(crate) fn check_reply(reply: Value) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn or_keeps_a_changed_since_read_refusal() {
+        let changed = super::Error::InvalidRequest("the `stock_layer` record changed since it was read; read it again and retry".into());
+        assert!(crate::db::is_changed_since_read(&changed.or("could not post")));
+        let other = super::Error::InvalidRequest("bad input".into());
+        assert_eq!(other.or("could not post").to_string(), super::Error::Message("could not post".into()).to_string());
+    }
+
+    #[test]
+    fn update_if_sends_expect() {
+        let ops = crate::db::transaction().update_if("m", "m:1", &serde_json::json!({ "a": 2 }), &serde_json::json!({ "a": 1 })).into_ops();
+        assert_eq!(ops[0]["expect"], serde_json::json!({ "a": 1 }));
+        assert_eq!(ops[0]["data"], serde_json::json!({ "a": 2 }));
+    }
+
     use super::*;
     use serde_json::json;
 
