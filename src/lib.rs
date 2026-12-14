@@ -53,6 +53,7 @@
 //! Build for `wasm32-unknown-unknown` (`cargo build --release --target wasm32-unknown-unknown`,
 //! with `crate-type = ["cdylib"]`). Test your logic natively with [`testing::MockKernel`].
 
+pub mod auth;
 pub mod bridge;
 pub mod cache;
 pub mod communication;
@@ -112,7 +113,7 @@ impl<'de> serde::Deserialize<'de> for Empty {
 pub mod prelude {
     pub use crate::db::Model;
     pub use crate::notify::{Audience, Level, Notification};
-    pub use crate::{ai, bridge, cache, communication, context, dates, db, decimal, events, export, files, handler, history, http, i18n, import, log, mail, media, notify, ocr, parallel, plugins, realtime, records, report, scheduler, settings, sfu, storage};
+    pub use crate::{ai, auth, bridge, cache, communication, context, dates, db, decimal, events, export, files, handler, history, http, i18n, import, log, mail, media, notify, ocr, parallel, plugins, realtime, records, report, scheduler, settings, sfu, storage};
     pub use crate::{json, Empty, Error, Result, Value};
     pub use serde::{Deserialize, Serialize};
 }

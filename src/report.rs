@@ -43,6 +43,52 @@ pub fn export(payload: &impl Serialize) -> Result<Value> {
     data(call("report::export", &payload)?)
 }
 
+/// Keep or change a saved report. Needs `report::save`.
+pub fn save(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::save", &serde_json::to_value(payload)?)?)
+}
+
+/// The saved reports the caller may see. Needs `report::save`.
+pub fn list(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::list", &serde_json::to_value(payload)?)?)
+}
+
+/// Run a saved report as the caller: `{ saved }`.
+pub fn run(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::run", &serde_json::to_value(payload)?)?)
+}
+
+/// Keep what a saved report says now: `{ saved }`.
+pub fn snapshot(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::snapshot", &serde_json::to_value(payload)?)?)
+}
+
+/// The kept figures of a saved report: `{ saved }`.
+pub fn snapshots(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::snapshots", &serde_json::to_value(payload)?)?)
+}
+
+/// Take a snapshot in the background and tell the caller: `{ saved }`.
+pub fn submit(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::submit", &serde_json::to_value(payload)?)?)
+}
+
+/// Email a saved report to the caller: `{ saved, every }`.
+pub fn subscribe(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::subscribe", &serde_json::to_value(payload)?)?)
+}
+
+/// The pinned saved reports as a `board` source's answer.
+pub fn board(payload: &impl Serialize) -> Result<Value> {
+    data(call("report::board", &serde_json::to_value(payload)?)?)
+}
+
+/// Delete a saved report: `{ id }`. Needs `report::save`.
+pub fn delete(payload: &impl Serialize) -> Result<()> {
+    call("report::delete", &serde_json::to_value(payload)?)?;
+    Ok(())
+}
+
 fn data(reply: Value) -> Result<Value> {
     reply
         .get("data")

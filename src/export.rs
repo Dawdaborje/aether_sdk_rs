@@ -14,8 +14,11 @@ use serde_json::Value;
 use crate::error::{Error, Result};
 use crate::transport::call;
 
-/// Write matching records to a file. `payload` is `{ model, filter?, fields?, format?, include_id?, preview?,
-/// on_done?, ref? }`; `format` is `csv` (the default, with a byte order mark so spreadsheet programs read it as
+/// Write matching records to a file. `payload` is `{ model, filter?, fields?, format?, include_id?, notation?,
+/// locale?, preview?, on_done?, ref? }`. `notation` (`{ decimal_comma, date_order: "dmy" | "mdy" | "ymd" }`) or
+/// `locale` (`"fr"`, `"en-US"`, ...), not both, writes the numbers and dates of csv and csv.gz as people there do,
+/// with `;` between values where the comma is the decimal mark; such a file imports back with the same `notation`.
+/// Without them values are written as stored. `format` is `csv` (the default, with a byte order mark so spreadsheet programs read it as
 /// UTF-8), `xlsx`, `csv.gz`, `json` or `auto` (picked by the `export.xlsx_max_rows` and `export.csv_max_rows`
 /// tiers). A format that cannot hold that many rows is switched to the next one, and `switched_from` names the
 /// format asked for.
@@ -51,6 +54,14 @@ mod tests {
         let out = run(&json!({ "model": "lead", "filter": { "status": "won" } }))?;
         assert_eq!(out["storage_key"], "exports/lead-1.csv");
         assert_eq!(kernel.calls()[0].1["filter"]["status"], "won");
+        Ok(())
+    }
+    #[test]
+    fn run_passes_the_locale_on() -> Result<()> {
+        let kernel = MockKernel::new().reply("export::run", |_| json!({ "ok": true, "data": { "rows": 0 } }));
+        let _installed = kernel.install();
+        run(&json!({ "model": "lead", "locale": "fr" }))?;
+        assert_eq!(kernel.calls()[0].1["locale"], "fr");
         Ok(())
     }
     #[test]
