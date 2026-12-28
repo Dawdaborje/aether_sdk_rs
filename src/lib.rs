@@ -61,6 +61,7 @@ pub mod context;
 pub mod dates;
 pub mod db;
 pub mod decimal;
+pub mod document;
 mod error;
 pub mod ai;
 pub mod events;
@@ -113,7 +114,7 @@ impl<'de> serde::Deserialize<'de> for Empty {
 pub mod prelude {
     pub use crate::db::Model;
     pub use crate::notify::{Audience, Level, Notification};
-    pub use crate::{ai, auth, bridge, cache, communication, context, dates, db, decimal, events, export, files, handler, history, http, i18n, import, log, mail, media, notify, ocr, parallel, plugins, realtime, records, report, scheduler, settings, sfu, storage};
+    pub use crate::{ai, auth, bridge, cache, communication, context, dates, db, decimal, document, events, export, files, handler, history, http, i18n, import, log, mail, media, notify, ocr, parallel, plugins, realtime, records, report, scheduler, settings, sfu, storage};
     pub use crate::{json, Empty, Error, Result, Value};
     pub use serde::{Deserialize, Serialize};
 }

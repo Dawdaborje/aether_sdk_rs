@@ -19,7 +19,7 @@ use crate::transport::call;
 /// `locale` (`"fr"`, `"en-US"`, ...), not both, writes the numbers and dates of csv and csv.gz as people there do,
 /// with `;` between values where the comma is the decimal mark; such a file imports back with the same `notation`.
 /// Without them values are written as stored. `format` is `csv` (the default, with a byte order mark so spreadsheet programs read it as
-/// UTF-8), `xlsx`, `csv.gz`, `json` or `auto` (picked by the `export.xlsx_max_rows` and `export.csv_max_rows`
+/// UTF-8), `xlsx`, `csv.gz`, `json`, `pdf` (with `template` and `title`) or `auto` (picked by the `export.xlsx_max_rows` and `export.csv_max_rows`
 /// tiers). A format that cannot hold that many rows is switched to the next one, and `switched_from` names the
 /// format asked for.
 ///
